@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -77,6 +78,10 @@ async def health():
         "demo": s.demo_questions_per_day > 0,
     }
 
+
+# Windows can have another type for these in its settings, and browsers refuse a module served as text.
+for suffix in (".js", ".mjs"):
+    mimetypes.add_type("text/javascript", suffix)
 
 # Last, so that every API route comes first.
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "page", html=True), name="page")
