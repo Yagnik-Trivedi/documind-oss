@@ -60,9 +60,49 @@ def _body_size(size_chars: dict[float, int]) -> float:
     return 10.0
 
 
-def _plain_text_paragraphs(page: pymupdf.Page) -> list[str]:
-    """Recover paragraphs from plain text when dict extraction misses /ActualText runs."""
-    paragraphs: list[str] = []
+def _find_dict_span(lines: list[str], start: int, target: str) -> tuple[int, int] | None:
+    compact_target = re.sub(r"\s+", "", target)
+    if not compact_target:
+        return None
+    for j in range(start, len(lines)):
+        if not lines[j] or _EXPLICIT_PAGE_RE.fullmatch(lines[j]):
+            continue
+        acc: list[str] = []
+        end = j
+        while end < len(lines):
+            if lines[end] and not _EXPLICIT_PAGE_RE.fullmatch(lines[end]):
+                acc.append(lines[end])
+                joined = _clean(" ".join(acc))
+                if joined == target or re.sub(r"\s+", "", joined) == compact_target:
+                    return j, end + 1
+                if len(joined) > len(target) + 8:
+                    break
+            elif acc:
+                break
+            end += 1
+    return None
+
+
+def _recover_page_with_dict(
+    page: pymupdf.Page,
+    page_no: int,
+    dict_items: list[tuple[str, int, float | None, bool]],
+) -> list[tuple[str, int, float | None, bool]]:
+    """Recover missed plain text in document order while preserving extractable dict blocks and headings."""
+    lines = [_clean(raw_line) for raw_line in page.get_text("text").splitlines()]
+    spans: dict[int, tuple[int, tuple[str, int, float | None, bool]]] = {}
+    unmatched: list[tuple[str, int, float | None, bool]] = []
+    search_from = 0
+    for item in dict_items:
+        if _EXPLICIT_PAGE_RE.fullmatch(item[0]):
+            continue
+        if span := _find_dict_span(lines, search_from, item[0]):
+            spans[span[0]] = (span[1], item)
+            search_from = span[1]
+        else:
+            unmatched.append(item)
+
+    recovered: list[tuple[str, int, float | None, bool]] = []
     buf: list[str] = []
     buf_chars = 0
 
@@ -71,23 +111,34 @@ def _plain_text_paragraphs(page: pymupdf.Page) -> list[str]:
         if buf:
             text = _clean(" ".join(buf))
             if text:
-                paragraphs.append(text)
+                recovered.append((text, page_no, None, False))
             buf.clear()
             buf_chars = 0
 
-    for raw_line in page.get_text("text").splitlines():
-        line = _clean(raw_line)
+    idx = 0
+    while idx < len(lines):
+        if idx in spans:
+            flush()
+            end_idx, item = spans[idx]
+            recovered.append(item)
+            idx = end_idx
+            continue
+        line = lines[idx]
         if not line:
             flush()
-            continue
-        if _EXPLICIT_PAGE_RE.fullmatch(line):
-            continue
-        if buf and (buf_chars >= 320 or re.match(r"^\d{1,2}\s+\D", line)):
-            flush()
-        buf.append(line)
-        buf_chars += len(line)
+        elif not _EXPLICIT_PAGE_RE.fullmatch(line):
+            if buf and (buf_chars >= 320 or re.match(r"^\d{1,2}\s+\D", line)):
+                flush()
+            buf.append(line)
+            buf_chars += len(line)
+        idx += 1
     flush()
-    return paragraphs
+
+    compact_plain = re.sub(r"\s+", "", " ".join(lines))
+    for item in unmatched:
+        if re.sub(r"\s+", "", item[0]) not in compact_plain:
+            recovered.append(item)
+    return recovered
 
 
 def _extract_dict_blocks(
@@ -120,14 +171,13 @@ def parse_pdf(path: Path) -> tuple[list[Block], int]:
     for page_no, page in enumerate(doc, start=1):
         pg_sizes: dict[float, int] = {}
         page_raw = _extract_dict_blocks(page.get_text("dict")["blocks"], page_no, pg_sizes)
+        for sz, cnt in pg_sizes.items():
+            size_chars[sz] = size_chars.get(sz, 0) + cnt
         dict_len = sum(len(t) for t, *_ in page_raw)
         plain_len = len(_clean(page.get_text("text")))
         if plain_len > dict_len + 40 and dict_len < plain_len * 0.7:
-            for para in _plain_text_paragraphs(page):
-                raw.append((para, page_no, None, False))
+            raw.extend(_recover_page_with_dict(page, page_no, page_raw))
             continue
-        for sz, cnt in pg_sizes.items():
-            size_chars[sz] = size_chars.get(sz, 0) + cnt
         raw.extend(page_raw)
     page_count = doc.page_count
     doc.close()

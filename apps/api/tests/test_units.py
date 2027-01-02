@@ -93,7 +93,8 @@ def test_fit_dim_truncates_matryoshka_and_renormalises():
 def test_clean_normalizes_unicode_and_strips_pdf_noise():
     raw = "बहिष्\u200dकरण\uf0b7आवेदक\x07नाम _____।"
     assert _clean(raw) == "बहिष्करण आवेदक नाम ।"
-    assert _clean("क\u093cल") == "क़ल"  # NFC normalized
+    assert _clean("e\u0301") == "\u00e9"  # NFC composes Latin combining marks
+    assert _clean("\u0958ल") == "\u0915\u093c\u0932"  # NFC canonical exclusion decomposes nukta QA
 
 
 def test_parse_pdf_keeps_indic_danda_sentences_as_paras(tmp_path):
@@ -166,3 +167,48 @@ def test_parse_pdf_recovers_actualtext_fallback(tmp_path, monkeypatch):
     joined = " ".join(b.text for b in blocks)
     assert "उज्ज्वला योजना" in joined
     assert "Page 1 of 1" not in joined
+
+
+def test_parse_pdf_fallback_preserves_dict_headings(tmp_path, monkeypatch):
+    import pymupdf
+
+    pdf_path = tmp_path / "mixed_fallback.pdf"
+    doc = pymupdf.open()
+
+    pg1 = doc.new_page()
+    pg1.insert_text((72, 80), "Eligibility", fontsize=16)
+    pg1.insert_text((72, 120), "Farmers meeting baseline criteria are covered. " * 3, fontsize=10)
+
+    pg2 = doc.new_page()
+    pg2.insert_text((72, 80), "Benefits", fontsize=16)
+    pg2.insert_text(
+        (72, 120),
+        "Eligible households receive direct bank transfer support of six thousand per year. " * 2,
+        fontsize=10,
+    )
+
+    pg3 = doc.new_page()
+    pg3.insert_text((72, 100), "Installments are paid in three equal tranches.", fontsize=10)
+
+    doc.save(pdf_path)
+    doc.close()
+
+    orig_get_text = pymupdf.Page.get_text
+
+    def drop_page2_body_from_dict(self, option="text", *args, **kwargs):
+        res = orig_get_text(self, option, *args, **kwargs)
+        if option == "dict" and self.number == 1:  # 0-based page 2: keep "Benefits" heading only
+            res["blocks"] = res["blocks"][:1]
+        return res
+
+    monkeypatch.setattr(pymupdf.Page, "get_text", drop_page2_body_from_dict)
+    blocks, pages = parse_pdf(pdf_path)
+    assert pages == 3
+
+    chunks = chunk_blocks(blocks)
+    p2_benefits = [c for c in chunks if c.page_start == 2 and "six thousand" in c.content]
+    p3_chunks = [c for c in chunks if "Installments" in c.content]
+    assert len(p2_benefits) == 1
+    assert p2_benefits[0].section_path == "Benefits"
+    assert p2_benefits[0].content.count("Benefits") == 0
+    assert len(p3_chunks) == 1 and p3_chunks[0].section_path == "Benefits" and p3_chunks[0].page_end == 3
