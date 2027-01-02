@@ -119,7 +119,15 @@ def test_parse_pdf_ocr_only_on_scanned_pages_and_keeps_page_numbers(tmp_path, mo
                 "blocks": [
                     {
                         "type": 0,
-                        "lines": [{"spans": [{"text": "Scanned page two.", "size": 12.0, "flags": 0}]}],
+                        "lines": [
+                            {
+                                "spans": [
+                                    {"text": "किसान", "size": 12.0, "flags": 0},
+                                    {"text": "सम्मान", "size": 12.0, "flags": 0},
+                                    {"text": "निधि", "size": 12.0, "flags": 0},
+                                ]
+                            }
+                        ],
                     }
                 ]
             }
@@ -133,7 +141,7 @@ def test_parse_pdf_ocr_only_on_scanned_pages_and_keeps_page_numbers(tmp_path, mo
     assert page_count == 3
     assert [c[0] for c in ocr_calls] == [2]
     assert ocr_calls[0][1]["language"] == "eng+hin"
-    assert [(b.page, b.text) for b in blocks] == [(1, "Digital page one."), (2, "Scanned page two.")]
+    assert [(b.page, b.text) for b in blocks] == [(1, "Digital page one."), (2, "किसान सम्मान निधि")]
     assert unread_pages(pdf_path, {b.page for b in blocks}) == []
 
 

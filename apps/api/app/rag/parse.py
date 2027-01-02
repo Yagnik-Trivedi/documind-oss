@@ -65,7 +65,7 @@ def _ocr_language() -> str | None:
 
 
 def _extract_page_blocks(
-    dict_blocks: list[dict], page_no: int, size_chars: dict[float, int]
+    dict_blocks: list[dict], page_no: int, size_chars: dict[float, int], *, ocr: bool = False
 ) -> list[tuple[str, int, float, bool]]:
     raw: list[tuple[str, int, float, bool]] = []
     for b in dict_blocks:
@@ -73,7 +73,11 @@ def _extract_page_blocks(
             continue
         lines, sizes, all_bold = [], [], True
         for line in b["lines"]:
-            t = "".join(s["text"] for s in line["spans"]).strip()
+            # PyMuPDF's OCR PDF layer emits one span per word without space glyphs for Indic scripts.
+            if ocr:
+                t = " ".join(s["text"].strip() for s in line["spans"] if s["text"].strip())
+            else:
+                t = "".join(s["text"] for s in line["spans"]).strip()
             if t:
                 lines.append(t)
             for s in line["spans"]:
@@ -99,7 +103,7 @@ def parse_pdf(path: Path) -> tuple[list[Block], int]:
             try:
                 tp = page.get_textpage_ocr(language=ocr_lang, dpi=200, full=True)
                 page_raw = _extract_page_blocks(
-                    page.get_text("dict", textpage=tp)["blocks"], page_no, size_chars
+                    page.get_text("dict", textpage=tp)["blocks"], page_no, size_chars, ocr=True
                 )
             except Exception:
                 log.debug("OCR failed on %s page %d", path, page_no, exc_info=True)
