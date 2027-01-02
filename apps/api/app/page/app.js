@@ -105,39 +105,14 @@ addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#source").hid
 // In the finished answer "[1, 2]" becomes a button for each source,
 // **words** become bold and "* " starts a point.
 function cite(answer, text, citations) {
-  const linked = (words) =>
-    words.split(/(\[\d+(?:\s*,\s*\d+)*\])/).flatMap((part, i) =>
-      i % 2 === 0
-        ? [part]
-        : part.match(/\d+/g).map((n) => {
-            const c = citations.find((x) => x.marker === Number(n));
-            if (!c) return "";
-
-            const b = el(
-              "button",
-              {
-                type: "button",
-                className: "cite",
-                title: c.title,
-                ariaExpanded: "false",
-                ariaLabel: `Source ${n}: ${c.title}${c.page ? `, page ${c.page}` : ""}`,
-              },
-              c.page ? `Page ${c.page}` : `Source ${n}`
-            );
-
-            b.onclick = () => source(c, b);
-            return b;
-          })
-    );
-
-  answer.replaceChildren(
-    ...text
-      .replace(/^(\s*)[*-] +/gm, "$1• ")
-      .split(/\*\*(.+?)\*\*/)
-      .flatMap((part, i) =>
-        i % 2 ? [el("b", {}, ...linked(part))] : linked(part)
-      )
-  );
+  const linked = (words) => words.split(/(\[\d+(?:\s*,\s*\d+)*\])/).flatMap((part, i) => i % 2 === 0 ? [part] : part.match(/\d+/g).map((n) => {
+    const c = citations.find((x) => x.marker === Number(n));
+    if (!c) return "";
+    const b = el("button", { type: "button", className: "cite", title: c.title, ariaExpanded: "false", ariaLabel: `Source ${n}: ${c.title}${c.page ? `, page ${c.page}` : ""}` }, c.page ? `Page ${c.page}` : `Source ${n}`);
+    b.onclick = () => source(c, b);
+    return b;
+  }));
+  answer.replaceChildren(...text.replace(/^(\s*)[*-] +/gm, "$1• ").split(/\*\*(.+?)\*\*/).flatMap((part, i) => i % 2 ? [el("b", {}, ...linked(part))] : linked(part)));
 
   // Prepare a plain-text answer with its document sources.
   const uniqueSources = [
@@ -206,7 +181,6 @@ function cite(answer, text, citations) {
     )
   );
 }
-
 
 const welcome = $("#welcome");
 const bubble = (words) => el("p", { className: "question" }, words);
