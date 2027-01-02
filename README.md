@@ -65,6 +65,8 @@ deterministic stand-ins, which is how the tests run.
 
 **Without installing Python:** `docker compose up -d --build` starts the database and the website together.
 
+**Scanned PDFs (optional OCR):** Install Tesseract with English, Hindi, and Gujarati data so scanned pages are read automatically: `sudo apt install tesseract-ocr tesseract-ocr-hin tesseract-ocr-guj` (Ubuntu/Debian), `brew install tesseract tesseract-lang` (macOS), or on Windows install [UB Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki), select `hin` and `guj`, and add its folder to `PATH` or set `TESSDATA_PREFIX` (otherwise PyMuPDF skips scanned pages without a message).
+
 **Online:** [docs/deploy.md](docs/deploy.md) sets up a public demo or a site for your team.
 
 ## API

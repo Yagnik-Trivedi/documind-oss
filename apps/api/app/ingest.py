@@ -204,9 +204,11 @@ async def ingest_document(
 
         chunks = chunk_blocks(blocks)
         if not chunks:
-            raise PermanentIngestError("No extractable text. Scanned PDFs need OCR (not supported yet).")
+            raise PermanentIngestError(
+                "No extractable text. If this is a scanned PDF, Tesseract OCR or its language data is missing."
+            )
 
-        unread = await asyncio.to_thread(unread_pages, storage_path)
+        unread = await asyncio.to_thread(unread_pages, storage_path, {b.page for b in blocks})
         await _set_job(
             pool,
             doc_id,
