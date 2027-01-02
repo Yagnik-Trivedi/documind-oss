@@ -146,7 +146,16 @@ function cite(answer, text, citations) {
 
   const plainAnswer = text
     .replace(/^(\s*)[*-] +/gm, "$1• ")
-    .replace(/\*\*(.+?)\*\*/g, "$1");
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (match, markers) => {
+      const validMarkers = markers
+        .match(/\d+/g)
+        .filter((marker) =>
+          citations.some((c) => c.marker === Number(marker))
+        );
+
+      return validMarkers.length ? `[${validMarkers.join(", ")}]` : "";
+    });
 
   const sourceText = uniqueSources.length
     ? "\n\nSources:\n" +
@@ -173,7 +182,9 @@ function cite(answer, text, citations) {
 
     try {
       await navigator.clipboard.writeText(plainAnswer + sourceText);
-      status.textContent = "Copied answer and sources!";
+      status.textContent = uniqueSources.length
+        ? "Copied answer and sources!"
+        : "Copied answer!";
     } catch {
       status.className = "failed";
       status.textContent = "Could not copy. Please try again.";
