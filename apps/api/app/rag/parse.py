@@ -40,8 +40,8 @@ def parse_file(path: str | Path) -> tuple[list[Block], int]:
 
 
 def _clean(text: str) -> str:
-    text = unicodedata.normalize("NFC", text)
     text = _ZERO_WIDTH_RE.sub("", text)
+    text = unicodedata.normalize("NFC", text)
     text = _CTRL_PUA_RE.sub(" ", text)
     text = _BLANK_RUN_RE.sub(" ", text)
     text = re.sub(r"([a-z])-\s+([a-z])", r"\1\2", text)  # re-join words hyphenated across lines

@@ -94,6 +94,7 @@ def test_clean_normalizes_unicode_and_strips_pdf_noise():
     raw = "बहिष्\u200dकरण\uf0b7आवेदक\x07नाम _____।"
     assert _clean(raw) == "बहिष्करण आवेदक नाम ।"
     assert _clean("e\u0301") == "\u00e9"  # NFC composes Latin combining marks
+    assert _clean("e\u200b\u0301") == "\u00e9"  # NFC runs after zero-width removal
     assert _clean("\u0958ल") == "\u0915\u093c\u0932"  # NFC canonical exclusion decomposes nukta QA
 
 
